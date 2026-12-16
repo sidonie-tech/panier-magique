@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Données générées par le jeu
+fichiers_recus/
+panier_magique_sauvegarde.json
+
+# Divers
+.DS_Store
+*.log
