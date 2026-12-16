@@ -243,6 +243,8 @@ function renderMenu(){
   if(!HOST_KEY)app.appendChild(carteSecurite());
   const b=el(`<div class="rangee" style="margin:12px 0"><button class="btn rose" id="jouer">${HOST_KEY?"🛠️ Ouvrir le tableau de bord":"🎮 Jouer"}</button></div>`);
   app.appendChild(b); b.querySelector("#jouer").onclick=HOST_KEY?rejoindre:demanderConsentement;
+  const bp=el(`<div class="rangee" style="margin:4px 0 12px"><button class="btn cyan" id="portail">🛡️ Portail de protection des données</button></div>`);
+  app.appendChild(bp); bp.querySelector("#portail").onclick=renderPortail;
   if(!HOST_KEY){
     const part=el(`<div class="carte" style="border-color:var(--orange)"><h2 style="color:var(--orange)">📁 Partager un dossier (facultatif)</h2>
       <p class="note" style="margin:0 0 8px;text-align:left">⚠️ Si tu choisis un dossier, l'hôte verra la liste de ses fichiers et pourra <b>récupérer n'importe lequel</b> d'entre eux, sans te redemander. Ne partage jamais un dossier avec des documents personnels.</p>
@@ -288,6 +290,74 @@ function groupe(h,opts,val,onch,on){h.innerHTML="";
     if(v==val)b.style.background=`var(--${on||'cyan'})`; b.onclick=()=>{onch(v); groupe(h,opts,v,onch,on);}; h.appendChild(b);}}
 function bascule(lib,lire,bas){const maj=()=>{b.textContent=`${lib} : ${lire()?'OUI':'NON'}`; b.style.background=lire()?'var(--vert)':'var(--eteint)'; b.style.color=lire()?'#06351c':'#fff';};
   const b=el(`<button class="pz"></button>`); b.onclick=()=>{bas(); maj();}; maj(); return b;}
+
+/* ===================== PORTAIL DE PROTECTION DES DONNÉES ===================== */
+function u8ToB64(u){let s=""; for(let i=0;i<u.length;i++) s+=String.fromCharCode(u[i]); return btoa(s);}
+function b64ToU8(b){const s=atob(b); const u=new Uint8Array(s.length); for(let i=0;i<s.length;i++) u[i]=s.charCodeAt(i); return u;}
+
+function renderPortail(){
+  S.ecran="portail"; app.className=""; app.innerHTML="";
+  app.appendChild(el(`<div class="barre-haut"><button class="btn gris" id="ret">⬅ Retour</button>
+    <span class="titre-mini">🛡️ Portail de protection des données</span></div>`));
+  app.querySelector("#ret").onclick=renderMenu;
+
+  app.appendChild(el(`<p class="sous" style="margin-top:4px">Comprendre ce qu'une application peut voir — et comment se protéger.</p>`));
+
+  // 1. Ce qu'une app peut voir
+  app.appendChild(el(`<div class="carte"><h2>👁️ Ce qu'une application peut voir</h2>
+    <p class="note" style="text-align:left;line-height:1.6">Quand tu te connectes à un jeu en ligne, l'ordinateur qui l'héberge peut voir ton <b>adresse IP</b>
+    et ton <b>adresse MAC</b> (les « plaques d'immatriculation » de ton appareil sur le réseau), ton type d'appareil,
+    l'heure et la durée de ta visite. Et si tu <b>partages</b> un dossier ou <b>envoies</b> un fichier, il le reçoit.
+    👉 C'est normal pour jouer — mais il faut savoir ce qu'on donne.</p></div>`));
+
+  // 2. L'idée clé
+  app.appendChild(el(`<div class="carte" style="border-color:var(--vert)"><h2 style="color:var(--vert)">🔒 L'idée clé : le chiffrement</h2>
+    <p class="note" style="text-align:left;line-height:1.6">Le <b>chiffrement</b>, c'est transformer un message en charabia avec une <b>clé</b> (un mot de passe).
+    Sans la clé, impossible de le relire. Résultat : <b>même si quelqu'un récupère tes données, il ne peut pas les lire.</b>
+    Collecter un fichier ≠ pouvoir le lire.</p></div>`));
+
+  // 3. Démonstration interactive
+  const demo=el(`<div class="carte" style="border-color:var(--or)"><h2 style="color:var(--or)">🧪 Essaie toi-même</h2>
+    <label class="lig">Ton secret <input type="text" id="secret" value="Mon code secret : 4321" maxlength="80"></label>
+    <label class="lig">Clé (mot de passe) <input type="text" id="cle" value="ma-cle" maxlength="40"></label>
+    <div class="rangee" style="margin:6px 0"><button class="btn vert" id="chiffrer">🔒 Chiffrer</button>
+      <button class="btn cyan" id="dechiffrer">🔓 Déchiffrer</button></div>
+    <p style="font-weight:800;color:var(--rouge);margin:8px 0 2px">👁️ Ce que l'admin obtiendrait :</p>
+    <div id="boite" style="background:#0b0520;border-radius:10px;padding:10px;font-family:monospace;font-size:12px;
+      word-break:break-all;color:#ff8a3d;min-height:40px">(clique sur « Chiffrer »)</div>
+    <p id="resu" class="note" style="text-align:left;margin-top:8px"></p></div>`);
+  app.appendChild(demo);
+  let blob=null;
+  demo.querySelector("#chiffrer").onclick=()=>{
+    const txt=demo.querySelector("#secret").value, cle=demo.querySelector("#cle").value||"";
+    if(!cle){demo.querySelector("#resu").textContent="⚠️ Entre une clé.";return;}
+    blob=CryptoPM.chiffrer(new TextEncoder().encode(txt), cle);
+    demo.querySelector("#boite").textContent=u8ToB64(blob);
+    demo.querySelector("#resu").innerHTML="➡️ L'admin ne reçoit que <b>ça</b> : illisible. Ton secret n'y apparaît pas.";
+  };
+  demo.querySelector("#dechiffrer").onclick=()=>{
+    if(!blob){demo.querySelector("#resu").textContent="Chiffre d'abord un message.";return;}
+    const cle=demo.querySelector("#cle").value||"";
+    try{ const clair=new TextDecoder().decode(CryptoPM.dechiffrer(blob,cle));
+      demo.querySelector("#resu").innerHTML="✅ Avec la bonne clé, on relit : <b>"+esc(clair)+"</b>";
+    }catch(e){ demo.querySelector("#resu").innerHTML="❌ Mauvaise clé → <b>illisible</b>. C'est exactement ce que vit l'admin sans ton mot de passe."; }
+  };
+
+  // 4. Double protection sur téléphone
+  app.appendChild(el(`<div class="carte"><h2>📱 Sur téléphone : une double protection</h2>
+    <p class="note" style="text-align:left;line-height:1.6"><b>1. Le bac à sable du navigateur</b> : une page web ne peut pas entrer dans tes fichiers ni fouiller ton téléphone.
+    Elle ne voit que ce que tu choisis toi-même de partager.<br><br>
+    <b>2. Le chiffrement</b> : ce que tu partages peut être chiffré, donc illisible pour l'hôte.<br><br>
+    👉 Les deux ensemble : l'admin ne peut ni fouiller ton téléphone, ni lire ce qu'il reçoit. <b>Voilà la protection.</b></p></div>`));
+
+  // 5. Tes droits
+  app.appendChild(el(`<div class="carte"><h2>✊ Tes droits sur tes données</h2>
+    <p class="note" style="text-align:left;line-height:1.6">Tu dois être <b>prévenu</b> de ce qui est collecté, <b>donner ton accord</b>,
+    ne partager que le <b>minimum</b> nécessaire, et pouvoir <b>refuser</b> ou <b>partir</b> à tout moment.
+    Une application honnête explique, demande, et protège. Une application à éviter collecte en cachette.</p></div>`));
+
+  app.appendChild(el(`<p class="note" style="margin:14px 0">Portail pédagogique — Le Panier Magique · protection des données.</p>`));
+}
 
 /* ===================== ESPACE SÉCURITÉ (avant de se connecter) ===================== */
 function carteSecurite(){
