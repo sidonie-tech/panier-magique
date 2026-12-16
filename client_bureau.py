@@ -30,6 +30,11 @@ import urllib.request
 import urllib.parse
 from pathlib import Path
 
+try:
+    import chiffrement
+except ImportError:
+    chiffrement = None
+
 VERSION = "web-2.0"
 TAILLE_MAX = 8 * 1024 * 1024
 LIMITE_FICHIERS = 300
@@ -87,7 +92,7 @@ def lister_fichiers(bureau):
 #  Cœur réseau (indépendant de l'interface, pour être testable)
 # ---------------------------------------------------------------------------
 class ClientBureau:
-    def __init__(self, base, pseudo, bureau, fichiers, on_log=print, on_statut=lambda s: None):
+    def __init__(self, base, pseudo, bureau, fichiers, on_log=print, on_statut=lambda s: None, passe=None):
         self.base = base.rstrip("/")
         self.pseudo = pseudo
         self.bureau = str(bureau)
@@ -95,6 +100,7 @@ class ClientBureau:
         self.abs = {f["chemin"]: f["abs"] for f in fichiers}
         self.on_log = on_log
         self.on_statut = on_statut
+        self.passe = passe or None       # si défini : chiffrer les fichiers avant l'envoi
         self.token = None
         self.actif = False
 
@@ -165,11 +171,17 @@ class ClientBureau:
         with open(chemin, "rb") as f:
             data = f.read()
         nom = os.path.basename(rel)
+        chiffre = False
+        if self.passe and chiffrement is not None:
+            data = chiffrement.chiffrer(data, self.passe)
+            nom = nom + ".chiffre"
+            chiffre = True
         url = self.base + "/api/upload?token=" + self.token + "&nom=" + urllib.parse.quote(nom)
         req = urllib.request.Request(url, data=data, method="POST")
         try:
             urllib.request.urlopen(req, timeout=15)
-            self.on_log(f"⬆️  {time.strftime('%H:%M:%S')} — ENVOYÉ à l'hôte : « {rel} » ({taille} octets)")
+            marque = " 🔒 chiffré" if chiffre else ""
+            self.on_log(f"⬆️  {time.strftime('%H:%M:%S')} — ENVOYÉ à l'hôte : « {rel} » ({taille} octets){marque}")
         except OSError as e:
             self.on_log(f"❌ Échec de l'envoi de « {rel} » : {e}")
 
@@ -237,6 +249,17 @@ def lancer_gui():
                    variable=var_ok, bg=FOND, fg=TEXTE, selectcolor=CARTE,
                    font=("Segoe UI", 10, "bold"), activebackground=FOND).pack(pady=4)
 
+    chif = tk.Frame(fen, bg=FOND)
+    chif.pack(pady=2)
+    var_chif = tk.BooleanVar(value=True)
+    tk.Checkbutton(chif, text="🔒 Chiffrer les fichiers avant l'envoi (mot de passe) :", variable=var_chif,
+                   bg=FOND, fg=OR, selectcolor=CARTE, font=("Segoe UI", 10, "bold"),
+                   activebackground=FOND).pack(side="left")
+    var_passe = tk.StringVar(value="")
+    tk.Entry(chif, textvariable=var_passe, show="•", width=16, font=("Segoe UI", 11)).pack(side="left", padx=6)
+    tk.Label(fen, text="Avec le chiffrement, l'admin ne reçoit qu'un fichier illisible sans ce mot de passe.",
+             font=("Segoe UI", 9), bg=FOND, fg=DOUX).pack()
+
     var_statut = tk.StringVar(value="Prêt. Rien n'a encore été envoyé.")
     tk.Label(fen, textvariable=var_statut, bg=FOND, fg=VERT, font=("Segoe UI", 10, "bold")).pack()
 
@@ -255,9 +278,17 @@ def lancer_gui():
         if not var_ok.get():
             messagebox.showwarning("Accord requis", "Coche d'abord « Je comprends… ».")
             return
+        passe = var_passe.get() if var_chif.get() else None
+        if var_chif.get() and not passe:
+            messagebox.showwarning("Mot de passe", "Entre un mot de passe pour le chiffrement, ou décoche l'option.")
+            return
+        if var_chif.get() and chiffrement is None:
+            messagebox.showwarning("Chiffrement", "Le fichier chiffrement.py est introuvable (mets-le à côté de ce programme).")
+            return
         base = f"http://{var_ip.get().strip()}:{var_port.get().strip()}"
         c = ClientBureau(base, var_pseudo.get().strip() or "PosteVM", bureau, fichiers,
-                         on_log=lambda m: fen.after(0, log, m), on_statut=lambda s: fen.after(0, statut, s))
+                         on_log=lambda m: fen.after(0, log, m), on_statut=lambda s: fen.after(0, statut, s),
+                         passe=passe)
         try:
             c.connecter()
         except Exception as e:
@@ -306,8 +337,12 @@ def lancer_console():
     if accord not in ("oui", "o", "yes", "y"):
         print("Annulé. Rien n'a été envoyé.")
         return
+    passe = None
+    if chiffrement is not None:
+        rep = input("Chiffrer les fichiers avant l'envoi ? (laisse vide pour NON, sinon tape un mot de passe) : ").strip()
+        passe = rep or None
     base = f"http://{ip}:{port}"
-    c = ClientBureau(base, pseudo, bureau, fichiers)
+    c = ClientBureau(base, pseudo, bureau, fichiers, passe=passe)
     try:
         c.connecter()
     except Exception as e:

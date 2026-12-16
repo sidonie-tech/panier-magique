@@ -26,6 +26,9 @@ Un élément est caché dans un panier. Le joueur doit deviner lequel en cliquan
 | `page.html` | Code source de la page web (il est aussi intégré dans le serveur ; ce fichier sert de référence lisible). |
 | `client_bureau.py` | **Client natif transparent** pour PC / VM Linux : lit le dossier Bureau de la machine et envoie à l'hôte, en affichant tout, les fichiers qu'il demande. |
 | `panier_magique.py` | **Version application de bureau** (fenêtre Tkinter), multijoueur en réseau local. |
+| `chiffrement.py` | **Chiffrement des fichiers** (bibliothèque standard) : PBKDF2 + SHA256-CTR + HMAC. |
+| `dechiffrer.py` | Outil pour **relire un fichier `.chiffre`** avec le bon mot de passe. |
+| `crypto_pm.js` | Même chiffrement, en **JavaScript pur** (utilisé par la page web ; fonctionne sur HTTP de réseau local). Compatible octet pour octet avec `chiffrement.py`. |
 
 ## Lancer la version web
 
@@ -53,6 +56,22 @@ Les joueurs, **sur le même réseau**, ouvrent l'adresse de l'hôte dans leur na
 Avant de se connecter, le joueur dispose d'un espace **« 🔒 Ma sécurité »** qui explique précisément ce que
 l'hôte peut voir, ce que personne ne peut faire, et ce qu'il contrôle. Il doit confirmer avoir compris, puis
 accepter, avant de rejoindre. Le partage d'un dossier et l'envoi d'un fichier sont toujours des gestes volontaires.
+
+## Protection : chiffrement des fichiers
+
+Le joueur peut activer une **option de chiffrement** avec un mot de passe. Les fichiers qu'il envoie (ou que
+l'hôte récupère) partent alors **chiffrés** : même en les recevant, l'hôte ne voit qu'un fichier `.chiffre`
+illisible. Seule une personne possédant le mot de passe peut le relire, avec `dechiffrer.py` :
+
+```bash
+python dechiffrer.py          # interface graphique
+python dechiffrer.py fichier.chiffre   # en ligne de commande
+```
+
+C'est la démonstration clé de la partie « protection » : **collecter un fichier ne veut pas dire pouvoir le lire.**
+Le chiffrement du navigateur (`crypto_pm.js`) et celui de Python (`chiffrement.py`) produisent exactement le même
+format, donc un seul `dechiffrer.py` relit les deux. Détails techniques : clé dérivée par PBKDF2-HMAC-SHA256
+(100 000 itérations, sel aléatoire), flux en mode compteur SHA-256, intégrité par HMAC-SHA256 (chiffrer-puis-signer).
 
 ## Réseau : machines virtuelles (VirtualBox)
 
