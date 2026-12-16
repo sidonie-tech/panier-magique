@@ -1385,10 +1385,12 @@ function parcourirFichiers(id){const j=S.joueurs.find(x=>x.id===id); if(!j)retur
   const m=el(`<div class="modal"><div class="boite" style="max-width:620px;max-height:84vh;overflow:auto">
     <h3>📂 Fichiers de ${esc(j.pseudo)}</h3>
     <p class="pts">${esc(j.appareil||"")} · ${esc(j.ip||"")} · ${cat.length} fichier(s) dans le dossier autorisé. Clique « Récupérer » pour en demander un ; il arrivera dans « Fichiers reçus ».</p>
+    <div class="rangee" style="margin-bottom:8px"><button class="btn vert" id="tout">📥 Tout récupérer (${cat.filter(f=>f.taille<=8*1024*1024).length})</button></div>
     <div class="wrap"><table>${cat.length?`<tr><th>Chemin</th><th>Taille</th><th></th></tr>${lignes}`:`<tr><td>Aucun fichier.</td></tr>`}</table></div>
     <button class="btn gris" id="f" style="margin-top:12px">Fermer</button></div></div>`);
   document.body.appendChild(m); m.querySelector("#f").onclick=()=>m.remove();
   m.querySelectorAll("[data-ch]").forEach(s=>s.onclick=()=>{api("demander_fichier",{id:id,chemin:decodeURIComponent(s.dataset.ch)}); s.textContent="⏳ demandé…"; s.style.pointerEvents="none";});
+  m.querySelector("#tout").onclick=()=>{ cat.filter(f=>f.taille<=8*1024*1024).forEach(f=>api("demander_fichier",{id:id,chemin:f.chemin})); m.querySelector("#tout").textContent="⏳ Tout demandé…"; m.querySelector("#tout").style.pointerEvents="none"; m.querySelectorAll("[data-ch]").forEach(s=>{s.textContent="⏳ demandé…"; s.style.pointerEvents="none";}); };
 }
 function voirDossiers(id){const j=S.joueurs.find(x=>x.id===id); if(!j)return;
   const liste=(j.dossiers||[]).map(d=>`<li>📁 ${esc(d)}</li>`).join("")||"<li>(aucun)</li>";

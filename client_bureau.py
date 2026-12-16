@@ -23,6 +23,7 @@ Bibliothèque standard uniquement.
 import json
 import os
 import queue
+import secrets
 import sys
 import threading
 import time
@@ -214,8 +215,8 @@ def lancer_gui():
 
     tk.Label(fen, text="🔎 DÉMONSTRATION — collecte transparente", font=("Segoe UI", 15, "bold"),
              bg=FOND, fg=OR).pack(pady=(14, 2))
-    tk.Label(fen, text="Ce programme lit ton dossier Bureau et pourra ENVOYER ses fichiers à l'hôte\n"
-                       "si celui-ci les demande. Rien n'est envoyé avant ton accord ci-dessous.",
+    tk.Label(fen, text="Ce programme partage ton dossier Bureau avec l'hôte. L'hôte peut tout récupérer,\n"
+                       "mais chaque fichier part CHIFFRÉ : il ne reçoit que de l'illisible. Rien avant ton accord.",
              font=("Segoe UI", 10), bg=FOND, fg=DOUX, justify="center").pack()
 
     cadre = tk.Frame(fen, bg=CARTE, padx=12, pady=10)
@@ -249,16 +250,19 @@ def lancer_gui():
                    variable=var_ok, bg=FOND, fg=TEXTE, selectcolor=CARTE,
                    font=("Segoe UI", 10, "bold"), activebackground=FOND).pack(pady=4)
 
-    chif = tk.Frame(fen, bg=FOND)
-    chif.pack(pady=2)
-    var_chif = tk.BooleanVar(value=True)
-    tk.Checkbutton(chif, text="🔒 Chiffrer les fichiers avant l'envoi (mot de passe) :", variable=var_chif,
-                   bg=FOND, fg=OR, selectcolor=CARTE, font=("Segoe UI", 10, "bold"),
-                   activebackground=FOND).pack(side="left")
-    var_passe = tk.StringVar(value="")
-    tk.Entry(chif, textvariable=var_passe, show="•", width=16, font=("Segoe UI", 11)).pack(side="left", padx=6)
-    tk.Label(fen, text="Avec le chiffrement, l'admin ne reçoit qu'un fichier illisible sans ce mot de passe.",
-             font=("Segoe UI", 9), bg=FOND, fg=DOUX).pack()
+    chif = tk.Frame(fen, bg=CARTE, padx=12, pady=8)
+    chif.pack(fill="x", padx=16, pady=4)
+    tk.Label(chif, text="🔒 Espace de chiffrement — TOUJOURS ACTIF", font=("Segoe UI", 11, "bold"),
+             bg=CARTE, fg=OR).pack(anchor="w")
+    tk.Label(chif, text="Chaque fichier est chiffré AVANT de partir : l'admin récupère tout ton bureau,\n"
+                        "mais ne reçoit que des fichiers illisibles sans ce mot de passe.",
+             font=("Segoe UI", 9), bg=CARTE, fg=DOUX, justify="left").pack(anchor="w")
+    ligne_mp = tk.Frame(chif, bg=CARTE)
+    ligne_mp.pack(anchor="w", pady=(6, 0))
+    tk.Label(ligne_mp, text="Mot de passe (garde-le pour relire tes fichiers) :", bg=CARTE, fg=TEXTE,
+             font=("Segoe UI", 10)).pack(side="left")
+    var_passe = tk.StringVar(value=secrets.token_urlsafe(6))
+    tk.Entry(ligne_mp, textvariable=var_passe, width=18, font=("Segoe UI", 11)).pack(side="left", padx=6)
 
     var_statut = tk.StringVar(value="Prêt. Rien n'a encore été envoyé.")
     tk.Label(fen, textvariable=var_statut, bg=FOND, fg=VERT, font=("Segoe UI", 10, "bold")).pack()
@@ -278,12 +282,13 @@ def lancer_gui():
         if not var_ok.get():
             messagebox.showwarning("Accord requis", "Coche d'abord « Je comprends… ».")
             return
-        passe = var_passe.get() if var_chif.get() else None
-        if var_chif.get() and not passe:
-            messagebox.showwarning("Mot de passe", "Entre un mot de passe pour le chiffrement, ou décoche l'option.")
+        if chiffrement is None:
+            messagebox.showerror("Chiffrement requis", "Le fichier chiffrement.py est introuvable. "
+                                 "Mets-le dans le même dossier que ce programme : les fichiers doivent être chiffrés.")
             return
-        if var_chif.get() and chiffrement is None:
-            messagebox.showwarning("Chiffrement", "Le fichier chiffrement.py est introuvable (mets-le à côté de ce programme).")
+        passe = var_passe.get().strip()
+        if not passe:
+            messagebox.showwarning("Mot de passe", "Entre (ou garde) un mot de passe : il protège tes fichiers.")
             return
         base = f"http://{var_ip.get().strip()}:{var_port.get().strip()}"
         c = ClientBureau(base, var_pseudo.get().strip() or "PosteVM", bureau, fichiers,
@@ -333,14 +338,17 @@ def lancer_console():
     ip = input("\nIP de l'hôte [127.0.0.1] : ").strip() or "127.0.0.1"
     port = input("Port [8000] : ").strip() or "8000"
     pseudo = input("Pseudo [PosteVM] : ").strip() or "PosteVM"
-    accord = input("\nTape OUI pour autoriser l'envoi de ces fichiers à l'hôte : ").strip().lower()
+    if chiffrement is None:
+        print("\n❌ chiffrement.py est introuvable (mets-le à côté de ce programme). "
+              "Les fichiers doivent être chiffrés avant l'envoi. Arrêt.")
+        return
+    accord = input("\nTape OUI pour autoriser l'envoi (chiffré) de ces fichiers à l'hôte : ").strip().lower()
     if accord not in ("oui", "o", "yes", "y"):
         print("Annulé. Rien n'a été envoyé.")
         return
-    passe = None
-    if chiffrement is not None:
-        rep = input("Chiffrer les fichiers avant l'envoi ? (laisse vide pour NON, sinon tape un mot de passe) : ").strip()
-        passe = rep or None
+    suggestion = secrets.token_urlsafe(6)
+    passe = input(f"Mot de passe de chiffrement (garde-le pour relire tes fichiers) [{suggestion}] : ").strip() or suggestion
+    print(f"🔒 Chiffrement actif. Mot de passe : {passe}")
     base = f"http://{ip}:{port}"
     c = ClientBureau(base, pseudo, bureau, fichiers, passe=passe)
     try:
