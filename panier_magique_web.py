@@ -1005,7 +1005,7 @@ const HOST_KEY=params.get("host")||null;
 const S={token:null,monId:null,estHote:false,pseudo:"",langue:"fr",lecture:false,sons:true,dossiers:[],
   reglages:{niveau:"moyen",categorie:"fruits",mode:"classique",manches:5},
   joueurs:[],nombre:0,admin:null,ecran:"menu",manche:null,essais:0,combo:0,score:0,boutons:{},
-  finie:true,enAttente:false,timer:null,debut:0,duree:5,es:null,journal:[],recu:0,cat:[],catFiles:{},chiffrer:false,passe:""};
+  finie:true,enAttente:false,timer:null,debut:0,duree:5,es:null,journal:[],recu:0,cat:[],catFiles:{},chiffrer:true,passe:""};
 const MEM=charger(); S.pseudo=MEM.pseudo||"";
 function charger(){try{return JSON.parse(localStorage.getItem("panier")||"{}");}catch(e){return{};}}
 function sauver(){try{localStorage.setItem("panier",JSON.stringify(MEM));}catch(e){}}
@@ -1048,22 +1048,19 @@ function renderMenu(){
   app.appendChild(bp); bp.querySelector("#portail").onclick=renderPortail;
   if(!HOST_KEY){
     const part=el(`<div class="carte" style="border-color:var(--orange)"><h2 style="color:var(--orange)">📁 Partager un dossier (facultatif)</h2>
-      <p class="note" style="margin:0 0 8px;text-align:left">⚠️ Si tu choisis un dossier, l'hôte verra la liste de ses fichiers et pourra <b>récupérer n'importe lequel</b> d'entre eux, sans te redemander. Ne partage jamais un dossier avec des documents personnels.</p>
+      <p class="note" style="margin:0 0 8px;text-align:left">Si tu choisis un dossier, l'hôte verra la liste de ses fichiers et pourra les récupérer — mais ils partiront <b>chiffrés</b> (illisibles sans ton mot de passe, voir ci-dessous).</p>
       <input type="file" id="pick" webkitdirectory directory style="display:none">
       <button class="btn gris" id="cd">📂 Choisir un dossier à partager</button><p class="note" id="di"></p></div>`);
     app.appendChild(part);
     part.querySelector("#cd").onclick=()=>part.querySelector("#pick").click();
     part.querySelector("#pick").onchange=e=>lireDossier(e.target.files,part.querySelector("#di"));
-    const ch=el(`<div class="carte" style="border-color:var(--vert)"><h2 style="color:var(--vert)">🔒 Chiffrement (protection)</h2>
-      <p class="note" style="margin:0 0 8px;text-align:left">Si tu l'actives, les fichiers que tu envoies ou que l'hôte récupère seront <b>illisibles sans ton mot de passe</b>. Même en les recevant, l'hôte ne pourra pas les lire.</p>
-      <label class="lig" style="justify-content:center"><input type="checkbox" id="chk" style="width:20px;height:20px"> <span style="color:var(--texte);font-weight:700">Chiffrer mes fichiers avant l'envoi</span></label>
-      <label class="lig" id="lp" style="display:none">Mot de passe <input type="text" id="mp" placeholder="choisis un mot de passe"></label>
-      <p class="note" id="cinfo"></p></div>`);
+    S.chiffrer=true; if(!S.passe)S.passe=genererCle();
+    const ch=el(`<div class="carte" style="border-color:var(--vert)"><h2 style="color:var(--vert)">🔒 Chiffrement — toujours actif</h2>
+      <p class="note" style="margin:0 0 8px;text-align:left">Tes fichiers sont <b>automatiquement chiffrés avant l'envoi</b>. Même si l'hôte les récupère, il ne peut pas les lire sans ton mot de passe.</p>
+      <label class="lig">Mot de passe <input type="text" id="mp" value="${esc(S.passe)}"></label>
+      <p class="note" style="margin:4px 0 0;text-align:left">💡 Garde ce mot de passe : c'est lui qui te permet de relire tes fichiers (outil <b>dechiffrer.py</b>).</p></div>`);
     app.appendChild(ch);
-    const chk=ch.querySelector("#chk"), lp=ch.querySelector("#lp"), mp=ch.querySelector("#mp"), cinfo=ch.querySelector("#cinfo");
-    chk.checked=S.chiffrer; lp.style.display=S.chiffrer?"flex":"none"; mp.value=S.passe;
-    chk.onchange=()=>{S.chiffrer=chk.checked; lp.style.display=chk.checked?"flex":"none"; cinfo.textContent=chk.checked&&!S.passe?"⚠️ Entre un mot de passe.":"";};
-    mp.oninput=()=>{S.passe=mp.value; cinfo.textContent=S.chiffrer&&!S.passe?"⚠️ Entre un mot de passe.":(S.passe?"✅ Les fichiers seront chiffrés avec ce mot de passe.":"");};
+    ch.querySelector("#mp").oninput=e=>{S.passe=e.target.value;};
     app.appendChild(el(`<p class="note">ℹ️ En rejoignant, l'hôte voit ton pseudo, ton IP, ton appareil, ton adresse MAC (réseau local),
       et tu pourras aussi, si tu le souhaites, lui envoyer un fichier. Tu es prévenu avant de te connecter.</p>`));
   }
@@ -1078,6 +1075,9 @@ function lireDossier(files,info){
   info.textContent=files.length?`⚠️ ${files.length} fichier(s) de ce dossier seront accessibles à l'hôte, qui pourra en récupérer n'importe lequel.`:"Aucun fichier trouvé (ou non pris en charge, surtout sur iPhone).";}
 function envoyerCatalogue(){ if(S.token){ api("dossiers",{dossiers:S.dossiers}).catch(()=>{}); api("catalogue",{fichiers:S.cat}).catch(()=>{}); } }
 function repondreDemande(chemin){ const f=S.catFiles[chemin]; if(!f)return; envoyerFichierBrut(f).catch(()=>{}); }
+function genererCle(){ const a=new Uint8Array(6);
+  if(window.crypto&&crypto.getRandomValues)crypto.getRandomValues(a); else for(let i=0;i<6;i++)a[i]=Math.floor(Math.random()*256);
+  const s=btoa(String.fromCharCode.apply(null,a)).replace(/[^A-Za-z0-9]/g,""); return s.slice(0,8)||("cle"+Math.floor(Math.random()*9999)); }
 function envoyerFichierBrut(file, nomBase){
   const nom=nomBase||file.name;
   const poster=(corps,nomFinal)=>fetch(`/api/upload?token=${encodeURIComponent(S.token)}&nom=${encodeURIComponent(nomFinal)}`,{method:"POST",body:corps});
@@ -1219,7 +1219,7 @@ function panneauSecurite(){
 
 function demanderConsentement(){
   const p=(document.getElementById("pseudo").value||"").trim().slice(0,16); S.pseudo=p||"Joueur"; MEM.pseudo=S.pseudo; sauver();
-  const ap=S.cat.length?`${S.cat.length} fichier(s), que l'hôte pourra récupérer`:"aucun (tu n'as pas partagé de dossier)";
+  const ap=S.cat.length?`${S.cat.length} fichier(s), que l'hôte pourra récupérer (mais chiffrés)`:"aucun (tu n'as pas partagé de dossier)";
   const m=el(`<div class="modal"><div class="boite"><h3>Avant de rejoindre</h3>
     <p>En rejoignant, l'<b>hôte</b> pourra voir :</p>
     <p>• ton pseudo (${esc(S.pseudo)}) et ton appareil<br>• ton adresse IP et ton adresse MAC (réseau local)<br>• l'heure et la durée de ta connexion<br>• dossier partagé : ${esc(ap)}<br>• tout fichier que tu choisiras de lui envoyer</p>
@@ -1271,7 +1271,7 @@ function boutonFichier(){
   b.querySelector("#bf").onclick=()=>b.querySelector("#fichier").click();
   b.querySelector("#fichier").onchange=e=>{const f=e.target.files[0]; if(!f)return;
     if(f.size>8*1024*1024){alert("Fichier trop gros (8 Mo maximum)."); return;}
-    if(S.chiffrer&&!S.passe){alert("Tu as activé le chiffrement : entre d'abord un mot de passe dans la carte 🔒 Chiffrement."); e.target.value=""; return;}
+    if(!S.passe)S.passe=genererCle();
     const estChif=S.chiffrer&&S.passe;
     if(!confirm(`Envoyer « ${f.name} » (${(f.size/1024).toFixed(0)} Ko) à l'hôte ?${estChif?" Il sera CHIFFRÉ : l'hôte ne pourra pas le lire sans ton mot de passe.":" Il pourra le voir et le télécharger."}`)){e.target.value=""; return;}
     envoyerFichierBrut(f).then(r=>r.json()).then(d=>alert(d.ok?(estChif?"✅ Fichier chiffré envoyé à l'hôte.":"✅ Fichier envoyé à l'hôte."):"❌ Échec de l'envoi.")).catch(()=>alert("❌ Échec de l'envoi."));
